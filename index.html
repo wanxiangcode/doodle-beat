@@ -784,22 +784,21 @@ function drawMelody(pos) {
     cx.fillStyle = act ? V.col : (C.dark ? 'rgba(255,255,255,.16)' : 'rgba(42,37,49,.11)');
     cx.beginPath(); if (cx.roundRect) cx.roundRect(x0, y - h / 2, w, h, h / 2); else cx.rect(x0, y - h / 2, w, h); cx.fill();
   }
-  if (!playing) return;
+  const still = !playing; if (still) pos = pausedAt ?? 0; // 暂停时歌手停在原地，不跳也不张嘴
   if (!cur) { for (const n of melNotes) if (n.s <= pos) cur = n; if (!cur) cur = melNotes[melNotes.length - 1]; }
-  const into = ((pos - cur.s) % NSTEP + NSTEP) % NSTEP, e = clamp(into / Math.max(1.6, cur.d * .4), 0, 1);
-  const y1 = Y(yOfRowF(cur.rf)), y0 = Y(yOfRowF(cur.prev.rf)), sing = into < cur.d;
+  const into = ((pos - cur.s) % NSTEP + NSTEP) % NSTEP, e = still ? 1 : clamp(into / Math.max(1.6, cur.d * .4), 0, 1);
+  const y1 = Y(yOfRowF(cur.rf)), y0 = Y(yOfRowF(cur.prev.rf)), sing = !still && into < cur.d;
   const R = 18 + 16 * FX, y = y0 + (y1 - y0) * ease(e) - Math.sin(e * Math.PI) * (20 + 18 * FX) - R * 1.5;
-  const hop = e < 1 ? Math.cos(e * Math.PI) * .8 : 0, squint = e > .3 && e < .7, x = pos / NSTEP * W;
+  const hop = e < 1 ? Math.cos(e * Math.PI) * .8 : 0, squint = !still && e > .3 && e < .7, x = pos / NSTEP * W;
   singers = voices.map((vi, j) => {
     let open = sing ? clamp(1 - into / cur.d, .25, 1) : 0;
     if (VOICES[vi].id === 'chick' && sing) { const nq = peepCount(cur.d * S16), per = cur.d / nq; open = clamp(1 - (into % per) / per * 1.8, 0, 1); }
     const dy = j ? Y(yOfRowF(cur.prev.hrf[j])) * (1 - ease(e)) + Y(yOfRowF(cur.hrf[j])) * ease(e) - (y0 + (y1 - y0) * ease(e)) : 0;
     const r = R;
-    if (pins[vi]) { const P = pins[vi], b = dragV === vi ? 0 : Math.abs(Math.sin(clock() * 5 + j)) * R * .35; return { vi, x: P[0] * W, y: P[1] * H - b, open, r: R * (dragV === vi ? 1.12 : 1), hop: dragV === vi ? 0 : hop * .6, squint, pinned: true }; }
     return { vi, x: x + (x - 2 * R * 1.75 < R ? 1 : -1) * j * R * 1.75, /* 靠左边时和声歌手排到右边，不出屏 */ y: y + Math.max(dy, j * r * .5) + (R - r), open, r, hop, squint };
   });
 }
-let singers = [], pins = {}, dragV = null; // pins：被拖到固定位置的歌手（相对坐标）
+let singers = [];
 /* 卡通歌手：大头、粗描边、动漫大眼；跳起来拉长、落地压扁，跳到最高点眯成“> <” */
 function drawSinger(g, x, y, open, V, r, hop = 0, tm = 0, squint = false) {
   const INK = '#231e29', wob = Math.sin(tm * 9) * .12;
@@ -1032,14 +1031,9 @@ function eraseAt(px, py) {
   }
   if (hit) { rebuild(); save(); }
 }
-const singerAt = (px, py) => { for (const q of singers) if (Math.hypot(px - q.x, py - q.y) < q.r * 1.5) return q; return null; }; // 头像在动，点中范围放宽一点
 cv.addEventListener('pointerdown', e => {
   if (e.button > 0) return;
   ensureAudio(); try { cv.setPointerCapture(e.pointerId); } catch (_) {}
-  const q = playing && singerAt(e.clientX, e.clientY);
-  if (q) { // 抓起歌手：放下的位置就是新的起唱点
-    dragV = q.vi; pins[q.vi] = [q.x / W, q.y / H]; live.set(e.pointerId, { drag: q.vi, dx: q.x - e.clientX, dy: q.y - e.clientY }); cv.style.cursor = 'grabbing'; return;
-  }
   if (tool === ERASER) { erased = false; live.set(e.pointerId, { erase: true }); eraseAt(e.clientX, e.clientY); return; }
   const [x, y] = norm(e), st = { i: tool, p: [[x, y]], sd: Math.random() * 100, bump: 0, live: true, len: 0, eye: false };
   live.set(e.pointerId, { st, r: rowOf(y), lx: e.clientX, ly: e.clientY });
@@ -1047,9 +1041,7 @@ cv.addEventListener('pointerdown', e => {
 });
 cv.addEventListener('pointermove', e => {
   hover = [e.clientX, e.clientY];
-  const L = live.get(e.pointerId);
-  if (!L) { if (tool !== ERASER) cv.style.cursor = playing && singerAt(e.clientX, e.clientY) ? 'grab' : 'crosshair'; return; }
-  if (L.drag !== undefined) { pins[L.drag] = [clamp((e.clientX + L.dx) / W, .02, .98), clamp((e.clientY + L.dy) / H, .05, .95)]; return; }
+  const L = live.get(e.pointerId); if (!L) return;
   const list = e.getCoalescedEvents ? e.getCoalescedEvents() : [e];
   for (const ce of (list.length ? list : [e])) {
     if (L.erase) { eraseAt(ce.clientX, ce.clientY); continue; }
@@ -1062,11 +1054,6 @@ cv.addEventListener('pointermove', e => {
 });
 function endStroke(e) {
   const L = live.get(e.pointerId); if (!L) return; live.delete(e.pointerId);
-  if (L.drag !== undefined) {
-    // 放下的位置就是新的起唱点：播放线跳过去，歌手回到播放线上接着唱
-    seekTo(pins[L.drag][0] * NSTEP, .5); delete pins[L.drag];
-    dragV = null; cv.style.cursor = tool === ERASER ? 'cell' : 'crosshair'; return;
-  }
   if (L.erase) return;
   const st = L.st; st.live = false; build(st); pushHist();
   strokes.push(st);
