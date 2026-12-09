@@ -1032,12 +1032,12 @@ function eraseAt(px, py) {
   }
   if (hit) { rebuild(); save(); }
 }
-const singerAt = (px, py) => { for (const q of singers) if (Math.hypot(px - q.x, py - q.y) < q.r * 1.15) return q; return null; };
+const singerAt = (px, py) => { for (const q of singers) if (Math.hypot(px - q.x, py - q.y) < q.r * 1.5) return q; return null; }; // 头像在动，点中范围放宽一点
 cv.addEventListener('pointerdown', e => {
   if (e.button > 0) return;
   ensureAudio(); try { cv.setPointerCapture(e.pointerId); } catch (_) {}
   const q = playing && singerAt(e.clientX, e.clientY);
-  if (q) { // 抓起歌手：放哪儿它就在哪儿唱；放回播放线附近就重新跟着旋律跳
+  if (q) { // 抓起歌手：放下的位置就是新的起唱点
     dragV = q.vi; pins[q.vi] = [q.x / W, q.y / H]; live.set(e.pointerId, { drag: q.vi, dx: q.x - e.clientX, dy: q.y - e.clientY }); cv.style.cursor = 'grabbing'; return;
   }
   if (tool === ERASER) { erased = false; live.set(e.pointerId, { erase: true }); eraseAt(e.clientX, e.clientY); return; }
@@ -1063,8 +1063,8 @@ cv.addEventListener('pointermove', e => {
 function endStroke(e) {
   const L = live.get(e.pointerId); if (!L) return; live.delete(e.pointerId);
   if (L.drag !== undefined) {
-    const px = ((((clock() - T0) / S16) % NSTEP) + NSTEP) % NSTEP / NSTEP * W;
-    if (Math.abs(pins[L.drag][0] * W - px) < 70) delete pins[L.drag];
+    // 放下的位置就是新的起唱点：播放线跳过去，歌手回到播放线上接着唱
+    seekTo(pins[L.drag][0] * NSTEP, .5); delete pins[L.drag];
     dragV = null; cv.style.cursor = tool === ERASER ? 'cell' : 'crosshair'; return;
   }
   if (L.erase) return;
@@ -1080,14 +1080,18 @@ cv.addEventListener('pointerleave', () => { hover = null; });
 const pens = [...document.querySelectorAll('.pen')];
 function pick(t) { tool = t; pens.forEach(b => b.setAttribute('aria-pressed', String(+b.dataset.t === t))); cv.style.cursor = t === ERASER ? 'cell' : 'crosshair'; }
 pens.forEach(b => b.addEventListener('click', () => pick(+b.dataset.t)));
+function seekTo(p, fade = 1.2) { // 从第 p 个十六分音符开始播放，渐强进入
+  if (!ac) return;
+  p = ((Math.floor(p) % NSTEP) + NSTEP) % NSTEP; const t = ac.currentTime + .06;
+  T0 = t - p * S16; nextT = t; step = p; vq.length = 0;
+  master.gain.cancelScheduledValues(t - .05); master.gain.setValueAtTime(0.0001, t); master.gain.exponentialRampToValueAtTime(.85, t + fade);
+}
 function setPlay(on) {
   if (!on && playing) { // 暂停：记住位置，已经排进队列的音快速淡出
     pausedAt = ((((clock() - T0) / S16) % NSTEP) + NSTEP) % NSTEP;
     if (ac) { const t = ac.currentTime; master.gain.cancelScheduledValues(t); master.gain.setValueAtTime(master.gain.value, t); master.gain.linearRampToValueAtTime(0, t + .08); master.gain.setValueAtTime(.85, t + .3); } // 淡出已排队的音，之后恢复音量，暂停时画线照样有声
   } else if (on && !playing && pausedAt !== null && ac) { // 继续：从暂停处往前一拍开始，1.2 秒渐强
-    const p = ((Math.floor(pausedAt) - 4) % NSTEP + NSTEP) % NSTEP, t = ac.currentTime + .06;
-    T0 = t - p * S16; nextT = t; step = p; vq.length = 0;
-    master.gain.cancelScheduledValues(t - .05); master.gain.setValueAtTime(0.0001, t); master.gain.exponentialRampToValueAtTime(.85, t + 1.2);
+    seekTo(pausedAt - 4);
     pausedAt = null;
   }
   playing = on; $('#play').setAttribute('aria-pressed', String(on)); $('#play').setAttribute('aria-label', on ? '暂停' : '播放'); if (on) ensureAudio(); }
