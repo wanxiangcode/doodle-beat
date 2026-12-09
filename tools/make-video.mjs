@@ -70,15 +70,15 @@ await js(`(() => {
   const out = document.createElement('canvas'); out.width = W; out.height = H;
   const g = out.getContext('2d');
   const D = window.__dir = { cap: null, title: null, end: null, cursor: null, flash: 0, dim: 0 };
-  const FONT = '"ZCOOL KuaiLe","PingFang SC","Microsoft YaHei",sans-serif', UI = 'Nunito,"PingFang SC","Microsoft YaHei",sans-serif';
+  const FONT = 'DoodleKL,"PingFang SC","Microsoft YaHei",sans-serif', UI = FONT;
   const ease = x => 1 - (1 - x) ** 3;
   function pill(text, sub, y, a) {
-    g.save(); g.globalAlpha = a; g.font = '800 ' + Math.round(H * .042) + 'px ' + UI;
+    g.save(); g.globalAlpha = a; g.font = Math.round(H * .046) + 'px ' + UI;
     const w = g.measureText(text).width + H * .09, h = H * .085, x = (W - w) / 2, s = .9 + .1 * a;
     g.translate(W / 2, y); g.scale(s, s); g.translate(-W / 2, -y);
     g.fillStyle = 'rgba(42,37,49,.88)'; g.beginPath(); g.roundRect(x, y - h / 2, w, h, h / 2); g.fill();
     g.fillStyle = '#fff'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(text, W / 2, y + 2);
-    if (sub) { g.font = '700 ' + Math.round(H * .026) + 'px ' + UI; g.fillStyle = 'rgba(42,37,49,.75)'; g.fillText(sub, W / 2, y + h * .95); }
+    if (sub) { g.font = Math.round(H * .028) + 'px ' + UI; g.fillStyle = 'rgba(42,37,49,.75)'; g.fillText(sub, W / 2, y + h * .95); }
     g.restore();
   }
   function card(c, now) {
@@ -92,9 +92,9 @@ await js(`(() => {
     const cols = ['#ff4f8b', '#f5a400', '#10afc4', '#7b5cff'], chars = [...c.title], cw = chars.map(ch => g.measureText(ch).width), tw = cw.reduce((a, b) => a + b, 0);
     let x = -tw / 2;
     chars.forEach((ch, i) => { const y = Math.sin(now * 4 + i * .9) * big * .05; g.textAlign = 'left'; g.strokeText(ch, x, y); g.fillStyle = cols[i % 4]; g.fillText(ch, x, y); x += cw[i]; });
-    g.textAlign = 'center'; g.fillStyle = '#2a2531'; g.font = '800 ' + Math.round(big * .3) + 'px ' + UI; g.fillText(c.sub, 0, big * .85);
-    if (c.sub2) { g.font = '700 ' + Math.round(big * .2) + 'px ' + UI; g.fillStyle = '#857c8f'; g.fillText(c.sub2, 0, big * 1.35); }
-    if (c.url) { g.font = '800 ' + Math.round(big * .2) + 'px ' + UI; const uw = g.measureText(c.url).width + big * .4, uh = big * .36;
+    g.textAlign = 'center'; g.fillStyle = '#2a2531'; g.font = Math.round(big * .32) + 'px ' + UI; g.fillText(c.sub, 0, big * .85);
+    if (c.sub2) { g.font = Math.round(big * .21) + 'px ' + UI; g.fillStyle = '#857c8f'; g.fillText(c.sub2, 0, big * 1.35); }
+    if (c.url) { g.font = Math.round(big * .21) + 'px ' + UI; const uw = g.measureText(c.url).width + big * .4, uh = big * .36;
       g.fillStyle = '#ff4f8b'; g.beginPath(); g.roundRect(-uw / 2, big * 1.75 - uh / 2, uw, uh, uh / 2); g.fill(); g.fillStyle = '#fff'; g.fillText(c.url, 0, big * 1.76); }
     g.restore();
   }
@@ -144,7 +144,7 @@ async function pick(songId, voices) { // 打开选歌面板（不在录像里）
   await click(`.song[data-id="${songId}"]`); await sleep(100);
   const on = v => js(`document.querySelector('.voice[data-v="${v}"]').getAttribute('aria-pressed') === 'true'`);
   if (!(await on(voices[0]))) { await click(`.voice[data-v="${voices[0]}"]`); await sleep(60); }
-  for (let v = 0; v < 3; v++) if (v !== voices[0] && await on(v)) { await click(`.voice[data-v="${v}"]`); await sleep(60); }
+  for (let v = 0; v < 4; v++) if (v !== voices[0] && await on(v)) { await click(`.voice[data-v="${v}"]`); await sleep(60); }
   for (const v of voices.slice(1)) { await click(`.voice[data-v="${v}"]`); await sleep(60); }
   await click('#pickok'); await sleep(100);
 }
